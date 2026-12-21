@@ -9,13 +9,15 @@ arch:
   - aarch64
 init: false
 services:
-  - mqtt:need
+  - mqtt:want
 homeassistant_api: true
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:map-marker-radius
 options:
+  transport: mqtt
   poll_interval: 15
 schema:
+  transport: list(mqtt|native)?
   poll_interval: int(15,)
   timezone: str?

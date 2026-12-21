@@ -121,6 +121,9 @@ func (s *service) announce(t tag) error {
 	s.mu.Lock()
 	ht := s.named(t)
 	s.mu.Unlock()
+	if s.pub == nil {
+		return nil
+	}
 	return ha.AnnounceTag(s.pub, ht)
 }
 
@@ -238,6 +241,9 @@ func (s *service) fetchAndPublish(ctx context.Context, now time.Time) error {
 				}
 				s.reports[t.name] = r
 				s.mu.Unlock()
+				if s.pub == nil {
+					return nil
+				}
 				return ha.PublishLocation(s.pub, t.haTag().ID, *r)
 			}))
 		}
@@ -273,6 +279,9 @@ func (s *service) setLoginRequired(required bool) error {
 	s.mu.Lock()
 	s.status.LoginRequired = required
 	s.mu.Unlock()
+	if s.pub == nil {
+		return nil
+	}
 	return ha.PublishLoginRequired(s.pub, required)
 }
 
@@ -283,7 +292,7 @@ func (s *service) setTags(tags []tag) {
 	for _, t := range tags {
 		if _, err := os.Stat(t.path); err == nil {
 			id := t.haTag().ID
-			ts := web.TagStatus{File: t.name, ID: id, Name: s.named(t).Name, Report: s.reports[t.name], PollingOff: s.off[id]}
+			ts := web.TagStatus{File: t.name, ID: id, Model: t.haTag().Model, Name: s.named(t).Name, Report: s.reports[t.name], PollingOff: s.off[id]}
 			if t.acc != nil {
 				ts.PairedAt = t.acc.PairedAt()
 			}
@@ -338,6 +347,9 @@ func (s *service) Delete(file string) (string, error) {
 	delete(s.reports, t.name)
 	s.status.Tags = slices.DeleteFunc(slices.Clone(s.status.Tags), func(ts web.TagStatus) bool { return ts.File == t.name })
 	s.mu.Unlock()
+	if s.pub == nil {
+		return ht.Name, nil
+	}
 	if err := ha.RemoveTag(s.pub, ht.ID); err != nil {
 		return "", fmt.Errorf("the keys are gone, but clearing the device in Home Assistant failed: %w", err)
 	}
@@ -527,6 +539,7 @@ func serve() {
 	defer stop()
 
 	var opts struct {
+		Transport    string `json:"transport"`
 		PollInterval int    `json:"poll_interval"`
 		Timezone     string `json:"timezone"`
 	}
@@ -540,25 +553,36 @@ func serve() {
 	interval := pollInterval(opts.PollInterval)
 	loc := location(opts.Timezone, os.Getenv("TZ"))
 
-	broker := "tcp://" + net.JoinHostPort(os.Getenv("MQTT_HOST"), os.Getenv("MQTT_PORT"))
-	client, err := ha.Dial(broker, os.Getenv("MQTT_USER"), os.Getenv("MQTT_PASSWORD"))
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer client.Close()
-	if err := ha.AnnounceLoginSensor(client); err != nil {
-		log.Print(err)
-	}
+	var pub ha.Publisher
+	if opts.Transport != "native" {
+		broker := "tcp://" + net.JoinHostPort(os.Getenv("MQTT_HOST"), os.Getenv("MQTT_PORT"))
+		client, err := ha.Dial(broker, os.Getenv("MQTT_USER"), os.Getenv("MQTT_PASSWORD"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer client.Close()
+		if err := ha.AnnounceLoginSensor(client); err != nil {
+			log.Print(err)
+		}
 
+		pub = client
+	}
 	sc := anisette.New(anisetteURL)
 	acct, err := icloud.Open(filepath.Join(addonDataDir, accountDir), sc)
 	if err != nil {
 		log.Fatal(err)
 	}
-	s := newService(filepath.Join(addonDataDir, keysDir), addonDataDir, findmy.NewFetcher(sc, acct, acct.Relogin), acct, client)
+	s := newService(filepath.Join(addonDataDir, keysDir), addonDataDir, findmy.NewFetcher(sc, acct, acct.Relogin), acct, pub)
 	if token := os.Getenv("SUPERVISOR_TOKEN"); token != "" {
-		s.links.Registry = ha.Registry{URL: ha.SupervisorWebsocket, Token: token}
+		reg := ha.Registry{URL: ha.SupervisorWebsocket, Token: token}
+		s.links.Registry = reg
+		if opts.Transport == "native" {
+			go s.pushNative(ctx, reg)
+		}
+	} else if opts.Transport == "native" {
+		log.Fatal("native transport requires Supervisor")
 	}
+
 	login := &ingressLogin{acct: acct, provision: sc.Provision, signedIn: s.signedIn}
 	go func() {
 		log.Fatal(http.ListenAndServe(ingressAddr, &web.Server{Login: login, KeysDir: s.keysDir, Status: s.Status, Delete: s.Delete, Rename: s.Rename, SetPolling: s.SetPolling, SignOut: s.SignOut, Location: loc}))
@@ -574,5 +598,34 @@ func serve() {
 		}
 		s.poll(ctx, time.Now())
 		next = s.wait(interval, time.Now())
+	}
+}
+
+// Send a full snapshot on each heartbeat so Core can restart between Apple polls.
+func (s *service) pushNative(ctx context.Context, reg ha.Registry) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		s.mu.Lock()
+		ready := s.status.Tags != nil // An initial key read error is not an empty inventory.
+		tags := make([]ha.NativeTag, 0, len(s.status.Tags))
+		for _, t := range s.status.Tags {
+			tags = append(tags, ha.NativeTag{ID: t.ID, Name: t.Name, Model: t.Model, Report: t.Report})
+		}
+		s.mu.Unlock()
+		if ready {
+			login := s.credentials() == ""
+			timeout, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := reg.Push(timeout, tags, login)
+			cancel()
+			if err != nil {
+				log.Printf("native Find My update: %v", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

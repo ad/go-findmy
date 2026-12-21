@@ -4,8 +4,14 @@ Shows AirTags and OpenHaystack tags in Home Assistant as `device_tracker` entiti
 
 ## Requirements
 
-- The Mosquitto broker add-on, or another MQTT broker known to Home Assistant. The add-on does not start without it.
-- The MQTT integration with discovery enabled.
+Choose one transport in the app configuration.
+
+- `mqtt` (default, including upgrades) uses a broker known to Supervisor and the MQTT integration with discovery enabled.
+- `native` uses the Home Assistant WebSocket API through Supervisor. Copy [custom_components/go_findmy](../custom_components/go_findmy) to `/config/custom_components/go_findmy`, restart Home Assistant Core, and add **Find My** in Settings > Devices & services. Set `transport: native` in the app and restart it. No broker or extra port is required.
+
+Native mode sends the current tag list and login status every 30 seconds. This does not change the Apple poll interval. Entities become unavailable after 100 seconds without an update. The integration restores the last known position on restart.
+
+When switching from MQTT, record the old entity IDs and locations first. MQTT discovery records remain on the broker. Check the native tags, remove only the old Find My MQTT devices, then assign the original entity IDs to their native counterparts. Device IDs change. Check device-based automations separately.
 
 ## First start
 

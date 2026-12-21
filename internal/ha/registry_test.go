@@ -34,10 +34,19 @@ func fakeHA(t *testing.T, token string) string {
 		}
 		conn.WriteJSON(map[string]any{"type": "auth_ok"})
 		var req struct {
-			ID   int
-			Type string
+			ID    int
+			Type  string
+			Tags  []NativeTag
+			Login bool `json:"login_required"`
 		}
-		if err := conn.ReadJSON(&req); err != nil || req.Type != "config/entity_registry/list" {
+		if conn.ReadJSON(&req) != nil {
+			return
+		}
+		if req.Type == "go_findmy/update" {
+			conn.WriteJSON(map[string]any{"id": req.ID, "type": "result", "success": req.Login && len(req.Tags) == 1 && req.Tags[0].ID == "abc"})
+			return
+		}
+		if req.Type != "config/entity_registry/list" {
 			return
 		}
 		conn.WriteJSON(map[string]any{"id": req.ID, "type": "result", "success": true, "result": []map[string]any{
@@ -67,5 +76,17 @@ func TestTrackersFailsOnARefusedToken(t *testing.T) {
 	defer cancel()
 	if _, err := (Registry{URL: fakeHA(t, "secret"), Token: "wrong"}).Trackers(ctx); err == nil {
 		t.Error("a refused token gave no error")
+	}
+}
+
+func TestPush(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	reg := Registry{URL: fakeHA(t, "secret"), Token: "secret"}
+	if err := reg.Push(ctx, []NativeTag{{ID: "abc"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Push(ctx, []NativeTag{}, false); err == nil {
+		t.Fatal("ignored failed update")
 	}
 }

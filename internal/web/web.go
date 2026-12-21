@@ -32,7 +32,8 @@ type Login interface {
 
 type TagStatus struct {
 	File       string // the key file in KeysDir, what Delete takes
-	ID         string // the tag ID in the MQTT topics
+	ID         string
+	Model      string
 	Name       string
 	Entity     string // entity_id in Home Assistant, empty while unknown
 	DeviceID   string // device in Home Assistant, empty while unknown

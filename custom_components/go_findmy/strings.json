@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Find My",
+        "description": "Select native transport in the local Find My app. Only one app is supported."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Find My is already configured."
+    }
+  }
+}

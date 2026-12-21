@@ -22,11 +22,13 @@ for _ in $(seq 30); do
 done
 curl -sf http://127.0.0.1:6969/health >/dev/null || bashio::exit.nok "anisette sidecar did not start"
 
-MQTT_HOST=$(bashio::services mqtt "host")
-MQTT_PORT=$(bashio::services mqtt "port")
-MQTT_USER=$(bashio::services mqtt "username")
-MQTT_PASSWORD=$(bashio::services mqtt "password")
-export MQTT_HOST MQTT_PORT MQTT_USER MQTT_PASSWORD
+if [[ "$(bashio::config 'transport')" != native ]]; then
+  MQTT_HOST=$(bashio::services mqtt "host")
+  MQTT_PORT=$(bashio::services mqtt "port")
+  MQTT_USER=$(bashio::services mqtt "username")
+  MQTT_PASSWORD=$(bashio::services mqtt "password")
+  export MQTT_HOST MQTT_PORT MQTT_USER MQTT_PASSWORD
+fi
 
 go-findmy serve &
 # Supervisor shows a stopped add-on, a half-working one looks healthy.
