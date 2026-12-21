@@ -33,6 +33,7 @@ type Credentials interface {
 }
 
 type Fetcher struct {
+	Debug       bool
 	Anisette    Anisette
 	Credentials Credentials
 	Relogin     func(context.Context) error
@@ -150,11 +151,13 @@ func (f *Fetcher) LatestAccessory(ctx context.Context, a *Accessory, now time.Ti
 				latest = &r.Report
 			}
 		}
-		log.Printf("debug %s: batch %d/%d, primary index %d..%d: %d primary reports, newest %s at index %d; %d secondary, newest %s at secondary index %d (primary %d/96 = %d); alignment %s index %d; %s",
-			id, from+n, len(batches), b.Primary[len(b.Primary)-1].Index, b.Primary[0].Index,
-			count[0], newest[0].Time.Format(time.RFC3339), newest[0].key.Index,
-			count[1], newest[1].Time.Format(time.RFC3339), newest[1].key.Index, hi, hi/96,
-			a.alignmentDate.Format(time.RFC3339), a.alignmentIndex, timeline(reports))
+		if f.Debug {
+			log.Printf("debug %s: batch %d/%d, primary index %d..%d: %d primary reports, newest %s at index %d; %d secondary, newest %s at secondary index %d (primary %d/96 = %d); alignment %s index %d; %s",
+				id, from+n, len(batches), b.Primary[len(b.Primary)-1].Index, b.Primary[0].Index,
+				count[0], newest[0].Time.Format(time.RFC3339), newest[0].key.Index,
+				count[1], newest[1].Time.Format(time.RFC3339), newest[1].key.Index, hi, hi/96,
+				a.alignmentDate.Format(time.RFC3339), a.alignmentIndex, timeline(reports))
+		}
 		if latest != nil {
 			delete(f.scanFrom, id)
 			return latest, nil

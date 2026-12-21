@@ -539,6 +539,7 @@ func serve() {
 	defer stop()
 
 	var opts struct {
+		LogLevel     string `json:"log_level"`
 		Transport    string `json:"transport"`
 		PollInterval int    `json:"poll_interval"`
 		Timezone     string `json:"timezone"`
@@ -573,6 +574,7 @@ func serve() {
 		log.Fatal(err)
 	}
 	s := newService(filepath.Join(addonDataDir, keysDir), addonDataDir, findmy.NewFetcher(sc, acct, acct.Relogin), acct, pub)
+	s.fetcher.Debug = opts.LogLevel == "debug"
 	if token := os.Getenv("SUPERVISOR_TOKEN"); token != "" {
 		reg := ha.Registry{URL: ha.SupervisorWebsocket, Token: token}
 		s.links.Registry = reg

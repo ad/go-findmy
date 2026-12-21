@@ -15,9 +15,11 @@ ingress: true
 ingress_port: 8099
 panel_icon: mdi:map-marker-radius
 options:
+  log_level: info
   transport: mqtt
   poll_interval: 15
 schema:
+  log_level: list(info|debug)?
   transport: list(mqtt|native)?
   poll_interval: int(15,)
   timezone: str?

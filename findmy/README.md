@@ -13,6 +13,8 @@ Native mode sends the current tag list and login status every 30 seconds. This d
 
 When switching from MQTT, record the old entity IDs and locations first. MQTT discovery records remain on the broker. Check the native tags, remove only the old Find My MQTT devices, then assign the original entity IDs to their native counterparts. Device IDs change. Check device-based automations separately.
 
+Set `log_level` to `debug` only for troubleshooting. The default `info` omits per-batch tag identifiers, report times and key indices. Restart the app after changing this setting.
+
 ## First start
 
 1. The add-on downloads iTunes 12.8.3 from Apple once, extracts CoreADI into `/data/coreadi` and deletes the installer.
